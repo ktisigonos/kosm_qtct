@@ -7,11 +7,11 @@ const kosm_ini = @import("kosm_ini");
 pub const App = @import("App.zig");
 /// Colors from the theme.
 pub const from = App.from;
-/// The INI QSettings writes: `key=value`, `#rrggbb` colors and `true`/`false`. Values such as
-/// `@ByteArray(...)` and quoted fonts are kept as they are.
+/// The INI QSettings writes: `key=value`, `#aarrggbb` colors and `true`/`false`. Values such
+/// as `@ByteArray(...)` and quoted fonts are kept as they are.
 pub const adapter = kosm_ini.dialect(.{
     .name = "qt",
-    .default_format = .{ .color = .hex, .boolean = .true_false },
+    .default_format = .{ .color = .hex8_argb, .boolean = .true_false },
     .comments = &.{ ";", "#" },
     .nested_headers = false,
     .top_level_keys = false,

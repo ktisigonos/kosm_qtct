@@ -1,6 +1,6 @@
 //! A qt5ct and qt6ct color scheme of its own, generated whole for each, which the app also
 //! selects in each program's config. Qt apps using the qt5ct or qt6ct platform theme then take
-//! the theme's colors.
+//! the theme's colors, and running ones take new colors after each apply.
 
 const App = @This();
 
@@ -31,17 +31,27 @@ pub const Program = struct {
     scheme: []const u8,
     /// The program's config, where the app sets `[Appearance]`'s `color_scheme_path` to the
     /// scheme and `custom_palette` to true; both keys must be there already, as the program
-    /// writes them once a scheme is picked in it. null: the config is not touched.
+    /// writes them once a scheme is picked in it. After each apply its modification time is
+    /// updated, which makes running Qt apps re-read their colors and fonts. null: the config is
+    /// not touched, and running apps keep their colors until restarted.
     config: ?[]const u8,
+    /// The widget style Qt apps draw with, `[Appearance]`'s `style` (`Darkly`, `Breeze`,
+    /// `Fusion`); the key must be in the config already. null: not written.
+    style: ?[]const u8 = null,
+    /// Whether the scheme keeps its colors' alpha, so windows show the theme's background
+    /// alpha. Only a style drawing translucent windows, such as Darkly, shows it; Breeze and
+    /// Fusion draw a translucent window darker instead. A window turns translucent only when its
+    /// app starts. Default false: every color is written opaque.
+    translucent: bool = false,
 };
 
-/// Colors from the theme: windows and inputs from the background role, bevels from its
-/// lightness steps, text from the foreground role, selections from the theme's `state.selected`,
+/// Colors from the theme: windows and inputs from the background role with the theme's
+/// background alpha, bevels from its lightness steps, text from the foreground role, selections from the theme's `state.selected`,
 /// links from the link role and the accent from the accent role. Disabled text takes the theme's `state.disabled`.
 pub fn from(theme: kosm.Theme) App {
     const variations = theme.variations;
     const foreground = theme.roles.foreground;
-    const background = theme.roles.background;
+    const background = theme.asBackground(theme.roles.background);
     const button = variations.surface.raised.apply(background);
     const active: Palette = .{
         .window_text = foreground,
@@ -83,6 +93,17 @@ pub fn apply(self: App, output: *kosm.Output) !void {
     if (self.qt6ct) |program| try self.write(output, program, true);
 }
 
+/// Updates each program's config's modification time without creating a missing one: qt5ct
+/// and qt6ct watch their config's folder, not the scheme, and re-read colors and fonts in every
+/// running app about a second later.
+pub fn reload(self: App, reloader: *kosm.Reloader) !void {
+    inline for (.{ self.qt5ct, self.qt6ct }) |maybe_program| {
+        if (maybe_program) |program| {
+            if (program.config) |config| try reloader.run(&.{ "touch", "-c", config });
+        }
+    }
+}
+
 fn write(self: App, output: *kosm.Output, program: Program, with_accent: bool) !void {
     const scheme = try output.namedFile(program.scheme, self.files);
     const groups = [_]struct { []const u8, Palette }{
@@ -92,7 +113,7 @@ fn write(self: App, output: *kosm.Output, program: Program, with_accent: bool) !
     };
     var entries: [groups.len]kosm.Value.Entry = undefined;
     for (groups, &entries) |group, *entry| {
-        entry.* = .{ .key = group[0], .value = try colorList(output, scheme, group[0], group[1], with_accent) };
+        entry.* = .{ .key = group[0], .value = try colorList(output, scheme, group[0], group[1], with_accent, program.translucent) };
     }
     try output.generate(.{ .file = scheme, .lang = "qt" }, kosm.Value{ .table = &.{
         .{ .key = "ColorScheme", .value = .{ .table = &entries } },
@@ -101,17 +122,21 @@ fn write(self: App, output: *kosm.Output, program: Program, with_accent: bool) !
     var settings = try output.edit(.{ .files = config, .lang = "qt" });
     try settings.set("Appearance.color_scheme_path", try absolute(output, scheme));
     try settings.set("Appearance.custom_palette", true);
+    if (program.style) |style| try settings.set("Appearance.style", style);
 }
 
-/// `#rrggbb, #rrggbb, ...` in Qt's role order, failing on a role left null.
-fn colorList(output: *kosm.Output, file: []const u8, group: []const u8, palette: Palette, with_accent: bool) !kosm.Value {
+/// `#aarrggbb, #aarrggbb, ...` in Qt's role order, failing on a role left null; every alpha
+/// is 1 unless `translucent`.
+fn colorList(output: *kosm.Output, file: []const u8, group: []const u8, palette: Palette, with_accent: bool, translucent: bool) !kosm.Value {
     var parts: std.ArrayList(kosm.Value) = .empty;
     inline for (@typeInfo(Palette).@"struct".field_names, 0..) |role, index| {
         const written = index < qt5_roles or with_accent;
         if (written) {
             if (@field(palette, role)) |color| {
+                var written_color = color;
+                if (!translucent) written_color.alpha = 1;
                 if (index != 0) try parts.append(output.allocator, .{ .raw = ", " });
-                try parts.append(output.allocator, .{ .color = color });
+                try parts.append(output.allocator, .{ .color = written_color });
             } else if (index < qt5_roles) {
                 return output.fail(file, "{s}: role '{s}' is null, but Qt needs every role in order", .{ group, role });
             }
@@ -215,13 +240,13 @@ test "each program gets every role in Qt's order, qt6ct the accent too, and its 
 
     const qt5 = try roles(fixture.arena.allocator(), fixture.planned("~/.config/qt5ct/colors/kosm.conf"), "active_colors");
     try testing.expectEqual(qt5_roles, qt5.len);
-    try testing.expectEqualStrings("#a3c5cc", qt5[0]);
-    try testing.expectEqualStrings("#041c26", qt5[9]);
-    try testing.expectEqualStrings("#041c26", qt5[10]);
-    try testing.expectEqualStrings("#2d8699", qt5[14]);
+    try testing.expectEqualStrings("#ffa3c5cc", qt5[0]);
+    try testing.expectEqualStrings("#ff041c26", qt5[9]);
+    try testing.expectEqualStrings("#ff041c26", qt5[10]);
+    try testing.expectEqualStrings("#ff2d8699", qt5[14]);
     const qt6 = try roles(fixture.arena.allocator(), fixture.planned("~/.config/qt6ct/colors/kosm.conf"), "disabled_colors");
     try testing.expectEqual(qt5_roles + 1, qt6.len);
-    try testing.expectEqualStrings("#2d8699", qt6[qt5_roles]);
+    try testing.expectEqualStrings("#ff2d8699", qt6[qt5_roles]);
     try testing.expect(!std.mem.eql(u8, qt6[0], qt5[0]));
 
     const config = fixture.planned("~/.config/qt6ct/qt6ct.conf");
@@ -259,4 +284,49 @@ test "per kosmos, each scheme is named after the kosmos and selected by that pat
     try testing.expect(std.mem.startsWith(u8, fixture.planned("~/.config/qt5ct/colors/krystallos.dark.conf"), "[ColorScheme]\n"));
     const expected_path = try std.fmt.allocPrint(fixture.arena.allocator(), "color_scheme_path={s}/.config/qt6ct/colors/krystallos.dark.conf\n", .{fixture.output.home});
     try testing.expect(std.mem.indexOf(u8, fixture.planned("~/.config/qt6ct/qt6ct.conf"), expected_path) != null);
+}
+
+test "the background's alpha is written only for a translucent program, alpha first" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    var theme = test_theme;
+    theme.background_alpha = 0.5;
+    var app = from(theme);
+    app.qt5ct.?.config = null;
+    app.qt6ct.?.config = null;
+    app.qt6ct.?.translucent = true;
+    try app.apply(&fixture.output);
+
+    const qt5 = try roles(fixture.arena.allocator(), fixture.planned("~/.config/qt5ct/colors/kosm.conf"), "active_colors");
+    try testing.expectEqualStrings("#ff041c26", qt5[10]);
+    const qt6 = try roles(fixture.arena.allocator(), fixture.planned("~/.config/qt6ct/colors/kosm.conf"), "active_colors");
+    try testing.expectEqualStrings("#80041c26", qt6[10]);
+    try testing.expectEqualStrings("#80041c26", qt6[9]);
+    try testing.expectEqualStrings("#ffa3c5cc", qt6[0]);
+}
+
+test "a set style is written to the program's config" {
+    var fixture: Fixture = undefined;
+    try fixture.init("[Appearance]\ncolor_scheme_path=/a.conf\ncustom_palette=false\nstyle=Breeze\n");
+    defer fixture.deinit();
+    var app = from(test_theme);
+    app.qt5ct = null;
+    app.qt6ct.?.style = "Darkly";
+    try app.apply(&fixture.output);
+    try testing.expect(std.mem.endsWith(u8, fixture.planned("~/.config/qt6ct/qt6ct.conf"), "custom_palette=true\nstyle=Darkly\n"));
+}
+
+test "reload touches each existing config and never creates a missing one" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(testing.io, ".config/qt6ct");
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = ".config/qt6ct/qt6ct.conf", .data = qt6ct_conf });
+    var home_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const home = home_buffer[0..try tmp.dir.realPath(testing.io, &home_buffer)];
+    var reloader: kosm.Reloader = .{ .io = testing.io, .home = home };
+    const app: App = .{};
+    try app.reload(&reloader);
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, ".config/qt5ct/qt5ct.conf", .{}));
+    try tmp.dir.access(testing.io, ".config/qt6ct/qt6ct.conf", .{});
 }
