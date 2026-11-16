@@ -21,7 +21,9 @@ is set.
 Colors are written opaque unless a program is `translucent`: Breeze and Fusion draw a window
 whose color has alpha darker, not see-through. Darkly (https://github.com/Bali10050/Darkly)
 draws translucent windows from the palette's alpha, so with `style = "Darkly"` and
-`translucent = true` Qt windows take the theme's background alpha. A window turns translucent
+`translucent = true` Qt windows take the theme's background alpha. Darkly paints a window's
+background twice, so the scheme holds a lower alpha that shows as the theme's after both layers;
+panels an app paints on top add layers of their own and look more opaque. A window turns translucent
 only when its app starts; colors and alpha change live after that.
 
 `from(theme)` sets windows and inputs from the theme's background role with its background alpha, bevels from its

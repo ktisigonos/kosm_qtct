@@ -40,8 +40,10 @@ pub const Program = struct {
     style: ?[]const u8 = null,
     /// Whether the scheme keeps its colors' alpha, so windows show the theme's background
     /// alpha. Only a style drawing translucent windows, such as Darkly, shows it; Breeze and
-    /// Fusion draw a translucent window darker instead. A window turns translucent only when its
-    /// app starts. Default false: every color is written opaque.
+    /// Fusion draw a translucent window darker instead. Darkly paints a window's background
+    /// twice, so each alpha is written lowered to show as the color's own after two layers. A
+    /// window turns translucent only when its app starts. Default false: every color is written
+    /// opaque.
     translucent: bool = false,
 };
 
@@ -126,7 +128,7 @@ fn write(self: App, output: *kosm.Output, program: Program, with_accent: bool) !
 }
 
 /// `#aarrggbb, #aarrggbb, ...` in Qt's role order, failing on a role left null; every alpha
-/// is 1 unless `translucent`.
+/// is 1 unless `translucent`, and lowered for two layers if it is.
 fn colorList(output: *kosm.Output, file: []const u8, group: []const u8, palette: Palette, with_accent: bool, translucent: bool) !kosm.Value {
     var parts: std.ArrayList(kosm.Value) = .empty;
     inline for (@typeInfo(Palette).@"struct".field_names, 0..) |role, index| {
@@ -134,7 +136,7 @@ fn colorList(output: *kosm.Output, file: []const u8, group: []const u8, palette:
         if (written) {
             if (@field(palette, role)) |color| {
                 var written_color = color;
-                if (!translucent) written_color.alpha = 1;
+                written_color.alpha = if (translucent) underTwoLayers(color.alpha) else 1;
                 if (index != 0) try parts.append(output.allocator, .{ .raw = ", " });
                 try parts.append(output.allocator, .{ .color = written_color });
             } else if (index < qt5_roles) {
@@ -143,6 +145,11 @@ fn colorList(output: *kosm.Output, file: []const u8, group: []const u8, palette:
         }
     }
     return .{ .joined = parts.items };
+}
+
+/// The alpha that, painted twice, shows as `alpha`: 1 - (1 - a)^2 = alpha.
+fn underTwoLayers(alpha: f64) f64 {
+    return 1 - @sqrt(1 - std.math.clamp(alpha, 0, 1));
 }
 
 /// Qt reads `color_scheme_path` as it is, so `~/` is spelled out.
@@ -286,7 +293,7 @@ test "per kosmos, each scheme is named after the kosmos and selected by that pat
     try testing.expect(std.mem.indexOf(u8, fixture.planned("~/.config/qt6ct/qt6ct.conf"), expected_path) != null);
 }
 
-test "the background's alpha is written only for a translucent program, alpha first" {
+test "the background's alpha is written only for a translucent program, alpha first, lowered for two layers" {
     var fixture: Fixture = undefined;
     try fixture.init(null);
     defer fixture.deinit();
@@ -301,8 +308,8 @@ test "the background's alpha is written only for a translucent program, alpha fi
     const qt5 = try roles(fixture.arena.allocator(), fixture.planned("~/.config/qt5ct/colors/kosm.conf"), "active_colors");
     try testing.expectEqualStrings("#ff041c26", qt5[10]);
     const qt6 = try roles(fixture.arena.allocator(), fixture.planned("~/.config/qt6ct/colors/kosm.conf"), "active_colors");
-    try testing.expectEqualStrings("#80041c26", qt6[10]);
-    try testing.expectEqualStrings("#80041c26", qt6[9]);
+    try testing.expectEqualStrings("#4b041c26", qt6[10]);
+    try testing.expectEqualStrings("#4b041c26", qt6[9]);
     try testing.expectEqualStrings("#ffa3c5cc", qt6[0]);
 }
 
@@ -329,4 +336,11 @@ test "reload touches each existing config and never creates a missing one" {
     try app.reload(&reloader);
     try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, ".config/qt5ct/qt5ct.conf", .{}));
     try tmp.dir.access(testing.io, ".config/qt6ct/qt6ct.conf", .{});
+}
+
+test "an alpha lowered for two layers shows as itself once painted twice" {
+    for ([_]f64{ 0, 0.1, 0.5, 0.9, 1 }) |alpha| {
+        const lowered = underTwoLayers(alpha);
+        try testing.expectApproxEqAbs(alpha, 1 - (1 - lowered) * (1 - lowered), 1e-12);
+    }
 }
