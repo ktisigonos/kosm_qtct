@@ -1,6 +1,7 @@
 //! A qt5ct and qt6ct color scheme of its own, generated whole for each, which the app also
-//! selects in each program's config. Qt apps using the qt5ct or qt6ct platform theme then take
-//! the theme's colors, and running ones take new colors after each apply.
+//! selects in each program's config with the icon theme and fonts. Qt apps using the qt5ct or
+//! qt6ct platform theme then take the theme's colors, and running ones take new colors after
+//! each apply.
 
 const App = @This();
 
@@ -17,6 +18,8 @@ files: kosm.Theme.Files = .shared,
 /// The icon theme Qt apps draw with (`Papirus-Dark`, `kosm`), `[Appearance]`'s `icon_theme` in
 /// each program's config; the key must be there already. null (default): not written.
 icon_theme: ?[]const u8 = null,
+/// The fonts Qt apps draw with, `[Fonts]` in each program's config.
+fonts: Fonts = .{},
 /// Colors of the focused window.
 active: Palette = .{},
 /// Colors of unfocused windows. null: the same as `active`.
@@ -26,6 +29,23 @@ disabled: ?Palette = null,
 
 /// One color group of the palette.
 pub const Palette = @import("Palette.zig");
+
+/// qt5ct's and qt6ct's `[Fonts]`; each key must be in the config already, as the program writes
+/// both once its settings are saved.
+pub const Fonts = struct {
+    /// The font of all text: `general`. null (default): not written.
+    general: ?Font = null,
+    /// The fixed-width font of code and terminals: `fixed`. null (default): not written.
+    fixed: ?Font = null,
+};
+
+/// A font as qt5ct and qt6ct save it, at its regular weight.
+pub const Font = struct {
+    /// The family (`Maple Mono Normal NFP`); it cannot hold a comma.
+    family: []const u8,
+    /// The size in points, above 0; fractions are kept.
+    size: f64,
+};
 
 /// One of qt5ct and qt6ct.
 pub const Program = struct {
@@ -129,6 +149,10 @@ fn write(self: App, output: *kosm.Output, program: Program, with_accent: bool) !
     try settings.set("Appearance.custom_palette", true);
     if (program.style) |style| try settings.set("Appearance.style", style);
     if (self.icon_theme) |name| try settings.set("Appearance.icon_theme", name);
+    inline for (.{ "general", "fixed" }) |key| {
+        if (@field(self.fonts, key)) |font|
+            try settings.set("Fonts." ++ key, try fontText(output, config, key, font, with_accent));
+    }
 }
 
 /// `#aarrggbb, #aarrggbb, ...` in Qt's role order, failing on a role left null; every alpha
@@ -149,6 +173,18 @@ fn colorList(output: *kosm.Output, file: []const u8, group: []const u8, palette:
         }
     }
     return .{ .joined = parts.items };
+}
+
+/// `font` as Qt saves it: Qt 6's 16 fields and empty style name, features and axes after the
+/// family and size, or Qt 5's 10. Qt reads either from the family and size on, so a comma in
+/// the family or a size of 0 is an error.
+fn fontText(output: *kosm.Output, file: []const u8, key: []const u8, font: Font, qt6: bool) ![]const u8 {
+    if (std.mem.indexOfScalar(u8, font.family, ',') != null)
+        return output.fail(file, "fonts.{s}: the family \"{s}\" holds a comma, which Qt reads as the end of the family", .{ key, font.family });
+    if (!(font.size > 0) or !std.math.isFinite(font.size))
+        return output.fail(file, "fonts.{s}: the size {d} is not above 0", .{ key, font.size });
+    const rest = if (qt6) "-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0" else "-1,5,50,0,0,0,0,0";
+    return std.fmt.allocPrint(output.allocator, "{s},{d},{s}", .{ font.family, font.size, rest });
 }
 
 /// The alpha that, painted twice, shows as `alpha`: 1 - (1 - a)^2 = alpha.
@@ -337,6 +373,32 @@ test "a set icon theme is written to each program's config" {
     app.icon_theme = "kosm";
     try app.apply(&fixture.output);
     try testing.expect(std.mem.indexOf(u8, fixture.planned("~/.config/qt6ct/qt6ct.conf"), "custom_palette=true\nicon_theme=kosm\n") != null);
+}
+
+test "fonts are written in each program's Qt format, inside the quotes the program wrote" {
+    var fixture: Fixture = undefined;
+    try fixture.init(null);
+    defer fixture.deinit();
+    const fonts_conf = "[Appearance]\ncolor_scheme_path=/a.conf\ncustom_palette=false\n\n[Fonts]\nfixed=\"Sans,10,-1,5,50,0,0,0,0,0\"\ngeneral=\"Sans,10,-1,5,50,0,0,0,0,0\"\n";
+    for ([_][]const u8{ ".config/qt5ct", ".config/qt6ct" }) |folder| try fixture.tmp.dir.createDirPath(testing.io, folder);
+    try fixture.tmp.dir.writeFile(testing.io, .{ .sub_path = ".config/qt5ct/qt5ct.conf", .data = fonts_conf });
+    try fixture.tmp.dir.writeFile(testing.io, .{ .sub_path = ".config/qt6ct/qt6ct.conf", .data = fonts_conf });
+    var app = from(test_theme);
+    app.fonts = .{ .general = .{ .family = "Maple Mono", .size = 12.5 }, .fixed = .{ .family = "Iosevka", .size = 13 } };
+    try app.apply(&fixture.output);
+    try testing.expect(std.mem.endsWith(u8, fixture.planned("~/.config/qt5ct/qt5ct.conf"), "fixed=\"Iosevka,13,-1,5,50,0,0,0,0,0\"\ngeneral=\"Maple Mono,12.5,-1,5,50,0,0,0,0,0\"\n"));
+    try testing.expect(std.mem.endsWith(u8, fixture.planned("~/.config/qt6ct/qt6ct.conf"), "fixed=\"Iosevka,13,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0\"\ngeneral=\"Maple Mono,12.5,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0\"\n"));
+}
+
+test "a font family with a comma fails naming the key, and nothing is written" {
+    var fixture: Fixture = undefined;
+    try fixture.init("[Appearance]\ncolor_scheme_path=/a.conf\ncustom_palette=false\n\n[Fonts]\ngeneral=\"Sans,10\"\n");
+    defer fixture.deinit();
+    var app = from(test_theme);
+    app.qt5ct = null;
+    app.fonts.general = .{ .family = "Maple, Mono", .size = 12 };
+    try testing.expectError(error.AppFailed, app.apply(&fixture.output));
+    try testing.expect(std.mem.startsWith(u8, fixture.diagnostics.message(), "fonts.general: the family"));
 }
 
 test "reload touches each existing config and never creates a missing one" {

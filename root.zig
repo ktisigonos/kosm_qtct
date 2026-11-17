@@ -1,4 +1,5 @@
-//! qt5ct and qt6ct: a color scheme of their own, selected in each program's config.
+//! qt5ct and qt6ct: a color scheme of their own, selected in each program's config, and the
+//! icon theme and fonts.
 
 const std = @import("std");
 const kosm_ini = @import("kosm_ini");

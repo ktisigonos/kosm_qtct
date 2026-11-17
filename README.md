@@ -12,7 +12,8 @@ Set a program to null to leave it alone, or its `config` to null to select the s
 yourself. After each apply the app updates each config's modification time (`touch -c`),
 which makes running Qt apps re-read their colors and fonts about a second later. With the theme's
 `files = .per_kosmos` each scheme is named after the kosmos instead (`krystallos.dark.conf`),
-so each kosmos applied keeps its own.
+so each kosmos applied keeps its own. A set `icon_theme` and `fonts` go into the same
+configs' `[Appearance]` and `[Fonts]`, whose keys must be there already too.
 
 A scheme holds three color groups (active, inactive, disabled), each a color for every
 `QPalette` role in Qt's order, spelled `#aarrggbb`. qt6ct also gets Qt 6.6's `accent` when it
@@ -40,6 +41,7 @@ active ones.
 | `qt5ct.style`, `qt6ct.style` | null: the program's own choice; otherwise its `[Appearance]` `style` (`Darkly`, `Breeze`, `Fusion`) |
 | `qt5ct.translucent`, `qt6ct.translucent` | false: colors written opaque |
 | `icon_theme` | null: the program's own choice; otherwise its `[Appearance]` `icon_theme`, in both programs |
+| `fonts.general`, `fonts.fixed` | null: the program's own choice; otherwise `[Fonts]`' `general` and `fixed` (a `Font`: `family`, `size` in points), in each program's own Qt format |
 | `files` | the theme's `files`: `{name}` is `kosm` (`.shared`), or the kosmos' name (`.per_kosmos`) |
 | `active` | every role null; a written group needs all but `accent` |
 | `inactive` | null: the same as `active` |
