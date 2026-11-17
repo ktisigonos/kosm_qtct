@@ -14,6 +14,9 @@ qt6ct: ?Program = .{ .scheme = "~/.config/qt6ct/colors/{name}.conf", .config = "
 /// How `{name}` in each scheme is filled: `kosm`, or the kosmos' name. Default: the theme's
 /// `files`.
 files: kosm.Theme.Files = .shared,
+/// The icon theme Qt apps draw with (`Papirus-Dark`, `kosm`), `[Appearance]`'s `icon_theme` in
+/// each program's config; the key must be there already. null (default): not written.
+icon_theme: ?[]const u8 = null,
 /// Colors of the focused window.
 active: Palette = .{},
 /// Colors of unfocused windows. null: the same as `active`.
@@ -125,6 +128,7 @@ fn write(self: App, output: *kosm.Output, program: Program, with_accent: bool) !
     try settings.set("Appearance.color_scheme_path", try absolute(output, scheme));
     try settings.set("Appearance.custom_palette", true);
     if (program.style) |style| try settings.set("Appearance.style", style);
+    if (self.icon_theme) |name| try settings.set("Appearance.icon_theme", name);
 }
 
 /// `#aarrggbb, #aarrggbb, ...` in Qt's role order, failing on a role left null; every alpha
@@ -322,6 +326,17 @@ test "a set style is written to the program's config" {
     app.qt6ct.?.style = "Darkly";
     try app.apply(&fixture.output);
     try testing.expect(std.mem.endsWith(u8, fixture.planned("~/.config/qt6ct/qt6ct.conf"), "custom_palette=true\nstyle=Darkly\n"));
+}
+
+test "a set icon theme is written to each program's config" {
+    var fixture: Fixture = undefined;
+    try fixture.init(qt6ct_conf);
+    defer fixture.deinit();
+    var app = from(test_theme);
+    app.qt5ct = null;
+    app.icon_theme = "kosm";
+    try app.apply(&fixture.output);
+    try testing.expect(std.mem.indexOf(u8, fixture.planned("~/.config/qt6ct/qt6ct.conf"), "custom_palette=true\nicon_theme=kosm\n") != null);
 }
 
 test "reload touches each existing config and never creates a missing one" {

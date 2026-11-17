@@ -39,6 +39,7 @@ active ones.
 | `qt6ct` | `.{ .scheme = "~/.config/qt6ct/colors/{name}.conf", .config = "~/.config/qt6ct/qt6ct.conf" }`; null leaves qt6ct alone |
 | `qt5ct.style`, `qt6ct.style` | null: the program's own choice; otherwise its `[Appearance]` `style` (`Darkly`, `Breeze`, `Fusion`) |
 | `qt5ct.translucent`, `qt6ct.translucent` | false: colors written opaque |
+| `icon_theme` | null: the program's own choice; otherwise its `[Appearance]` `icon_theme`, in both programs |
 | `files` | the theme's `files`: `{name}` is `kosm` (`.shared`), or the kosmos' name (`.per_kosmos`) |
 | `active` | every role null; a written group needs all but `accent` |
 | `inactive` | null: the same as `active` |
