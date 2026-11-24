@@ -5,12 +5,12 @@
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .kosm_ini = .{
-            .url = "git+https://git.nnstdios.com/ktisigonos/kosm_ini?ref=master#ccbfe4016b297cecde3bf73c99d96d54810fae91",
-            .hash = "kosm_ini-0.0.0-qA7bnYG4AABhc5ewGmZNJoF75IG1LLF35cCXSgH7Vd3H",
+            .url = "git+https://git.nnstdios.com/ktisigonos/kosm_ini?ref=master#5d59bfe1fa4d417c0abfe730ead3e274c4b6ba39",
+            .hash = "kosm_ini-0.0.0-qA7bnYG4AADHU6cqDNfsLV2-Gcp2S7g-aZZHZewFL2us",
         },
         .kosm = .{
-            .url = "git+https://git.nnstdios.com/ktisigonos/kosm?ref=master#12c064d7d057c8f156c5bdea54aa9d66f3dfc4c0",
-            .hash = "kosm-0.0.0-YCShsltFDACF86BaQyNgVB3-C86ROmOi3Hog97-HnJs0",
+            .url = "git+https://git.nnstdios.com/ktisigonos/kosm?ref=master#7cac78ff369e4b85f732290cd4b415e35596c813",
+            .hash = "kosm-0.0.0-YCShsjJhGwChJLifPnNgdKvF6BvskAvM98V1N3cjOqMF",
         },
     },
     .paths = .{
