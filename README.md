@@ -32,6 +32,8 @@ lightness steps, text from the foreground role, selections from the theme's `sta
 links from the link role and the accent from the accent role. Disabled text takes the theme's `state.disabled`; inactive windows look like
 active ones.
 
+`kosm doctor` checks that the `qt6ct` command is installed when qt6ct is set, else `qt5ct`.
+
 ## Fields
 
 | Field | Default |

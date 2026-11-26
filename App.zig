@@ -112,6 +112,13 @@ pub fn from(theme: kosm.Theme) App {
 /// The roles Qt 5 knows: every `Palette` field but `accent`.
 const qt5_roles = @typeInfo(Palette).@"struct".field_names.len - 1;
 
+/// What `kosm doctor` checks: qt6ct installed when it is set, else qt5ct.
+pub fn checkup(self: App) kosm.Checkup {
+    if (self.qt6ct != null) return .{ .program = .{ .command = "qt6ct" } };
+    if (self.qt5ct != null) return .{ .program = .{ .command = "qt5ct" } };
+    return .{};
+}
+
 /// Writes each program's scheme whole, then selects it in the program's config.
 pub fn apply(self: App, output: *kosm.Output) !void {
     if (self.qt5ct) |program| try self.write(output, program, false);
@@ -420,4 +427,10 @@ test "an alpha lowered for two layers shows as itself once painted twice" {
         const lowered = underTwoLayers(alpha);
         try testing.expectApproxEqAbs(alpha, 1 - (1 - lowered) * (1 - lowered), 1e-12);
     }
+}
+
+test "checkup asks for qt6ct, else qt5ct, else nothing" {
+    try testing.expectEqualStrings("qt6ct", (App{}).checkup().program.?.command.?);
+    try testing.expectEqualStrings("qt5ct", (App{ .qt6ct = null }).checkup().program.?.command.?);
+    try testing.expectEqual(null, (App{ .qt5ct = null, .qt6ct = null }).checkup().program);
 }
